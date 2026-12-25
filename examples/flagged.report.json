@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "summary": {
+    "files": 1,
+    "hunks": 1,
+    "violations": 3
+  },
+  "details": {
+    "hunks": [
+      {
+        "line": 4,
+        "old_expected": 1,
+        "new_expected": 3,
+        "old_seen": 1,
+        "new_seen": 2
+      }
+    ],
+    "violations": [
+      {
+        "line": 1,
+        "reason": "unsafe_or_quoted_diff_path"
+      },
+      {
+        "line": 2,
+        "reason": "unsafe_file_header"
+      },
+      {
+        "line": 4,
+        "reason": "hunk_count"
+      }
+    ]
+  }
+}

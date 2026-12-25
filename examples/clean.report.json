@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "summary": {
+    "files": 1,
+    "hunks": 1,
+    "violations": 0
+  },
+  "details": {
+    "hunks": [
+      {
+        "line": 4,
+        "old_expected": 1,
+        "new_expected": 2,
+        "old_seen": 1,
+        "new_seen": 2
+      }
+    ],
+    "violations": []
+  }
+}
