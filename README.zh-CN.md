@@ -68,7 +68,7 @@ patchcountscout examples/flagged.json
 
 ## 工作原理
 
-patch 指向相对路径的统一差异文件。核对简单 a/ 和 b/ 路径以及分块头的增删行数。
+逐个读取统一差异中的文本分块，根据上下文行、删除行和新增行重算旧版与新版行数。检查 `diff --git` 文件头中的绝对路径和越过父目录的路径，标记不支持的补丁记录。
 
 ## 集成示例
 
@@ -110,7 +110,7 @@ patchcountscout examples/clean.json --json > report.json
 
 ## 输入与输出
 
-输入为 UTF-8 JSON 对象。各字段的约束见上方工作原理。
+`patch` 是相对于输入 JSON 所在目录的文件路径。建议从 `git diff --no-renames` 导出统一格式文本补丁，使用无需引号的 `a/path` 和 `b/path` 文件名及标准分块头。
 
 下表列出 [clean.json](examples/clean.json) 和 [flagged.json](examples/flagged.json) 的字段。括号内为集合大小，横线表示该样例未提供此字段。
 
@@ -144,7 +144,7 @@ patchcountscout [-h] [--version] [--json] input
 
 ## 适用范围与限制
 
-仅支持无重命名的文本补丁，实际可应用性仍需在目标仓库检查。
+只处理无需引号的 Git 文本补丁子集。带引号的路径、二进制变更和重命名元数据会触发复核。分块行数正确并不代表补丁可以应用，请在目标仓库另行运行 `git apply --check`。
 
 ## 开发验证
 
