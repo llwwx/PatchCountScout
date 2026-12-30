@@ -1,26 +1,29 @@
 <div align="center">
 
-<img src="assets/banner.zh-CN.svg" alt="PatchCountScout · 实际 Git unified patch 路径与 hunk 行数预检" width="100%">
-
-**即使每个分块的行数都对，也能识别补丁的目标路径错配。**
-
-<img src="assets/badges.zh-CN.svg" alt="Python 3.11+，零运行依赖，版本 0.1.0，Ruff 0.17.8，0BSD" height="22">
+<img src="assets/banner.zh-CN.svg" alt="PatchCountScout · 行数对了，目标文件却变了" width="100%">
 
 [English](README.md) · **简体中文** · [持续集成](https://github.com/llwwx/PatchCountScout/actions/workflows/ci.yml)
 
-[快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
-
 </div>
 
-**一分钟试跑** · Python 3.11+ · 在仓库根目录运行 · 只需标准库
+**应用 Git 补丁前找出错配路径、错误分块行数和与新建或删除模式矛盾的内容。**
+
+[快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
+
+## 一分钟试跑
 
 [样例补丁](examples/mismatch.patch) 声明目标为 `b/site.txt`，第 3 行却改为 `b/other.txt`。送审前即可发现问题，整个过程不会应用补丁。
+
+在仓库根目录用 Python 3.11 或更高版本运行
 
 ```bash
 python patchcountscout.py examples/mismatch.json --json
 ```
 
 [输入](examples/mismatch.json) → [完整报告](examples/mismatch.report.json)，`REVIEW`，退出码 `1`。
+
+<details>
+<summary>查看 JSON 示例</summary>
 
 输入
 
@@ -33,6 +36,12 @@ python patchcountscout.py examples/mismatch.json --json
 ```json
 {"files":1,"hunks":1,"violations":1}
 ```
+
+</details>
+
+<img src="assets/concept.zh-CN.svg" alt="第 3 行改指 b/other.txt，文件头声明的却是 b/site.txt。分块两侧的行数依然都为 1。" width="100%">
+
+> 把第 3 行与第 1 行的目标路径对照。按正确路径重新导出后，再运行 `git apply --check`。
 
 ## 如何定位文件头问题
 
@@ -48,7 +57,9 @@ python patchcountscout.py examples/mismatch.json --json
 - 分块头中的行数不符。
 - 补丁路径超出目标树。
 
-<img src="assets/concept.zh-CN.svg" alt="通过与复核样例的字段对照 · violations" width="100%">
+## 工作原理
+
+逐个读取统一差异中的文本分块，根据上下文行、删除行和新增行重算旧版与新版行数。检查 `diff --git` 文件头中的绝对路径和越过父目录的路径，标记不支持的补丁记录。
 
 ## 快速开始
 
@@ -66,11 +77,7 @@ patchcountscout examples/clean.json --json
 patchcountscout examples/flagged.json
 ```
 
-<img src="assets/demo.zh-CN.svg" alt="PatchCountScout 两组示例的终端输出及退出码 0 和 1" width="100%">
-
-## 工作原理
-
-逐个读取统一差异中的文本分块，根据上下文行、删除行和新增行重算旧版与新版行数。检查 `diff --git` 文件头中的绝对路径和越过父目录的路径，标记不支持的补丁记录。
+<img src="assets/demo.zh-CN.svg" alt="PatchCountScout 终端实录，clean.json 退出码 0，flagged.json 退出码 1" width="100%">
 
 ## 集成示例
 
@@ -149,6 +156,8 @@ patchcountscout [-h] [--version] [--json] input
 只处理无需引号的 Git 文本补丁子集。带引号的路径、二进制变更和重命名元数据会触发复核。分块行数正确并不代表补丁可以应用，请在目标仓库另行运行 `git apply --check`。
 
 ## 开发验证
+
+<img src="assets/badges.zh-CN.svg" alt="Python 3.11+，仅用标准库，版本 0.1.0，0BSD" width="490">
 
 仓库的[工作流](.github/workflows/ci.yml)覆盖 Linux、Windows、macOS 和 Python 3.11、3.12。可在干净的环境中从仓库根目录用 Bash 复核。
 

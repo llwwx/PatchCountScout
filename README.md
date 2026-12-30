@@ -1,26 +1,29 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="PatchCountScout · Detect malformed unified hunks and risky patch paths before applying." width="100%">
-
-**Catch patches whose file headers disagree even when every line count is correct.**
-
-<img src="assets/badges.svg" alt="Python 3.11+, no dependencies, v0.1.0, Ruff 0.17.8, 0BSD" height="22">
+<img src="assets/banner.svg" alt="PatchCountScout · Counts match. Paths disagree." width="100%">
 
 **English** · [简体中文](README.zh-CN.md) · [Actions](https://github.com/llwwx/PatchCountScout/actions/workflows/ci.yml)
 
-[Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
-
 </div>
 
-**One-minute check** · Python 3.11+ · Run from the checkout · Standard library only
+**Catch mismatched paths, incorrect hunk sizes and impossible file creations before applying a Git patch.**
+
+[Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
+
+## One-minute demo
 
 The [patch](examples/mismatch.patch) declares `b/site.txt` but switches to `b/other.txt` on line 3. Check it before sending it to a reviewer. No patch is applied.
+
+From the checkout with Python 3.11 or later
 
 ```bash
 python patchcountscout.py examples/mismatch.json --json
 ```
 
 [Input](examples/mismatch.json) → [Full report](examples/mismatch.report.json) · `REVIEW` · exit `1`.
+
+<details>
+<summary>Inspect the JSON example</summary>
 
 Input
 
@@ -33,6 +36,12 @@ Reported `summary`
 ```json
 {"files":1,"hunks":1,"violations":1}
 ```
+
+</details>
+
+<img src="assets/concept.svg" alt="Line 3 points at b/other.txt. The diff header names b/site.txt. Both sides of the hunk still contain exactly one line." width="100%">
+
+> Compare line 3 with the destination on line 1. Regenerate the patch from the intended paths before running `git apply --check`.
 
 ## Reading a file-level finding
 
@@ -48,7 +57,9 @@ Header-like additions and deletions inside a hunk still count as content. Export
 - A hunk reports the wrong size.
 - A path leaves the intended tree.
 
-<img src="assets/concept.svg" alt="Compare clean and flagged examples · violations" width="100%">
+## How it works
+
+Read actual unified Git text patch; validate old/new line counts in each hunk against context, additions and deletions. Inspect diff header paths for absolute/parent traversal and flag unsupported quoted, binary or rename records for review.
 
 ## Quick start
 
@@ -66,11 +77,7 @@ The next command intentionally exits with code 1. Inspect the report to see why 
 patchcountscout examples/flagged.json
 ```
 
-<img src="assets/demo.svg" alt="PatchCountScout terminal output for both fixtures, exit codes 0 and 1" width="100%">
-
-## How it works
-
-Read actual unified Git text patch; validate old/new line counts in each hunk against context, additions and deletions. Inspect diff header paths for absolute/parent traversal and flag unsupported quoted, binary or rename records for review.
+<img src="assets/demo.svg" alt="PatchCountScout terminal runs, clean.json exits 0 and flagged.json exits 1" width="100%">
 
 ## Integration
 
@@ -149,6 +156,8 @@ Use `--json` for structured output, `--version` for the installed version and `-
 Only a strict subset of Git patches; quoting, binary and rename metadata intentionally flagged. Hunk count validity does not imply applicability; git apply --check still needed on target repository.
 
 ## Development
+
+<img src="assets/badges.svg" alt="Python 3.11+, standard library, v0.1.0, 0BSD" width="490">
 
 The [workflow](.github/workflows/ci.yml) checks Python 3.11 and 3.12 on Linux, Windows and macOS. In a fresh environment, run these commands from the repository root in Bash.
 
