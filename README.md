@@ -2,7 +2,7 @@
 
 <img src="assets/banner.svg" alt="PatchCountScout · Detect malformed unified hunks and risky patch paths before applying." width="100%">
 
-**Detect malformed unified hunks and risky patch paths before applying.**
+**Catch patches whose file headers disagree even when every line count is correct.**
 
 <img src="assets/badges.svg" alt="Python 3.11+, no dependencies, v0.1.0, Ruff 0.17.8, 0BSD" height="22">
 
@@ -11,6 +11,34 @@
 [Quick start](#quick-start) · [Integration](#integration) · [Input and output](#input-and-output) · [CLI reference](#cli-reference) · [Development](#development)
 
 </div>
+
+**One-minute check** · Python 3.11+ · Run from the checkout · Standard library only
+
+The [patch](examples/mismatch.patch) declares `b/site.txt` but switches to `b/other.txt` on line 3. Check it before sending it to a reviewer. No patch is applied.
+
+```bash
+python patchcountscout.py examples/mismatch.json --json
+```
+
+[Input](examples/mismatch.json) → [Full report](examples/mismatch.report.json) · `REVIEW` · exit `1`.
+
+Input
+
+```json
+{"patch":"mismatch.patch"}
+```
+
+Reported `summary`
+
+```json
+{"files":1,"hunks":1,"violations":1}
+```
+
+## Reading a file-level finding
+
+For each `diff --git` block, the checker expects one `---` marker followed by one `+++` marker and at least one text hunk. Each marker must match its declared side. A single `/dev/null` is valid for a creation or deletion. The mismatch includes `expected`, `actual` and a one-based `line` in `details.violations`.
+
+Header-like additions and deletions inside a hunk still count as content. Export with `git diff --no-renames`. Quoted paths, binary changes and metadata-only files need separate review. This check cannot tell whether a target checkout still matches the context.
 
 ## Why PatchCountScout?
 

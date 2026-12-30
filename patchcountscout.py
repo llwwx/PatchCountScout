@@ -1,4 +1,4 @@
-"""Local-first project analysis and CLI."""
+"""Detect malformed unified hunks and risky patch paths before applying."""
 
 from __future__ import annotations
 
@@ -43,12 +43,39 @@ def _object(pairs):
     return result
 
 
+def _finite_float(value):
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError(f"number out of range: {value}")
+    return parsed
+
+
 def _constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
 
 
 PROJECT = "PatchCountScout"
 TAGLINE = "Detect malformed unified hunks and risky patch paths before applying."
+
+
+def _header_issues(start, expected, headers, hunk_count):
+    """Bind file markers to the active diff, keeping hunk text out of the check."""
+    if not hunk_count:
+        yield {"line": start, "reason": "file_without_hunks"}
+    if [prefix for _, prefix, _ in headers] != ["---", "+++"]:
+        yield {"line": start, "reason": "file_header_order"}
+        return
+    if all(path == "/dev/null" for _, _, path in headers):
+        yield {"line": start, "reason": "two_null_paths"}
+    if expected:
+        for (line, _, path), target in zip(headers, expected, strict=True):
+            if path not in (target, "/dev/null"):
+                yield {
+                    "line": line,
+                    "reason": "header_path_mismatch",
+                    "expected": target,
+                    "actual": path,
+                }
 
 
 def analyze(data, base_dir):
@@ -70,7 +97,15 @@ def analyze(data, base_dir):
     hunks = []
     files = 0
     current = None
-    file_seen = False
+    start = 0
+    expected = []
+    headers = []
+    baseline = 0
+
+    def finish_file():
+        close()
+        if start:
+            issues.extend(_header_issues(start, expected, headers, len(hunks) - baseline))
 
     def safe(s):
         if s == "/dev/null":
@@ -92,47 +127,66 @@ def analyze(data, base_dir):
             hunks.append(current)
             current = None
 
-    for i, line in enumerate(path.read_text(encoding="utf8").splitlines(), 1):
-        if line.startswith("diff --git "):
-            close()
-            files += 1
-            file_seen = True
-            parts = line.split()
-            if len(parts) != 4 or any(not safe(s) for s in parts[2:]):
-                issues.append({"line": i, "reason": "unsafe_or_quoted_diff_path"})
-        elif line.startswith("@@"):
-            close()
-            m = re.match(r"^@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@(?:.*)$", line)
-            if not m or not file_seen:
-                issues.append({"line": i, "reason": "invalid_hunk_header"})
-                continue
-            current = {
-                "line": i,
-                "old_expected": int(m.group(1) or "1"),
-                "new_expected": int(m.group(2) or "1"),
-                "old_seen": 0,
-                "new_seen": 0,
-            }
-        elif current is not None:
-            if line.startswith("\\ No newline at end of file"):
-                continue
-            if line.startswith(" "):
-                current["old_seen"] += 1
-                current["new_seen"] += 1
-            elif line.startswith("-"):
-                current["old_seen"] += 1
-            elif line.startswith("+"):
-                current["new_seen"] += 1
-            else:
-                issues.append({"line": i, "reason": "invalid_hunk_line"})
-        elif line.startswith(("--- ", "+++ ")):
-            if not safe(line[4:]):
-                issues.append({"line": i, "reason": "unsafe_file_header"})
-        elif line.startswith(
-            ("Binary files", "GIT binary patch", "rename from", "rename to", "copy from", "copy to")
-        ):
-            issues.append({"line": i, "reason": "unsupported_patch_metadata"})
-    close()
+    with path.open(encoding="utf8") as stream:
+        lines = (raw.removesuffix("\n") for raw in stream)
+        for i, line in enumerate(lines, 1):
+            if line.startswith("diff --git "):
+                finish_file()
+                files += 1
+                start, baseline, headers = i, len(hunks), []
+                parts = line.split()
+                expected = parts[2:] if len(parts) == 4 else []
+                if (
+                    not expected
+                    or not expected[0].startswith("a/")
+                    or not expected[1].startswith("b/")
+                    or any(not safe(s) for s in expected)
+                ):
+                    issues.append({"line": i, "reason": "unsafe_or_quoted_diff_path"})
+            elif line.startswith("@@"):
+                close()
+                m = re.match(r"^@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@(?:.*)$", line)
+                if not m or not start:
+                    issues.append({"line": i, "reason": "invalid_hunk_header"})
+                    continue
+                current = {
+                    "line": i,
+                    "old_expected": int(m.group(1) or "1"),
+                    "new_expected": int(m.group(2) or "1"),
+                    "old_seen": 0,
+                    "new_seen": 0,
+                }
+            elif current is not None:
+                if line.startswith("\\ No newline at end of file"):
+                    continue
+                if line.startswith(" "):
+                    current["old_seen"] += 1
+                    current["new_seen"] += 1
+                elif line.startswith("-"):
+                    current["old_seen"] += 1
+                elif line.startswith("+"):
+                    current["new_seen"] += 1
+                else:
+                    issues.append({"line": i, "reason": "invalid_hunk_line"})
+            elif line.startswith(("--- ", "+++ ")):
+                if not start:
+                    issues.append({"line": i, "reason": "orphan_file_header"})
+                else:
+                    headers.append((i, line[:3], line[4:]))
+                if not safe(line[4:]):
+                    issues.append({"line": i, "reason": "unsafe_file_header"})
+            elif line.startswith(
+                (
+                    "Binary files",
+                    "GIT binary patch",
+                    "rename from",
+                    "rename to",
+                    "copy from",
+                    "copy to",
+                )
+            ):
+                issues.append({"line": i, "reason": "unsupported_patch_metadata"})
+    finish_file()
     if not files or not hunks:
         issues.append({"reason": "no_text_hunks"})
     return report(
@@ -153,12 +207,13 @@ def main(argv=None):
             ns.input.read_text(encoding="utf-8"),
             object_pairs_hook=_object,
             parse_constant=_constant,
+            parse_float=_finite_float,
         )
         if not isinstance(data, dict):
             raise ValueError("input must be JSON object")
         result = analyze(data, ns.input.parent)
         rendered = json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2)
-    except (ValueError, KeyError, TypeError, OverflowError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, ArithmeticError, OSError, RecursionError) as exc:
         print(f"input error: {exc}", file=sys.stderr)
         return 2
     if ns.json:

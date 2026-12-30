@@ -2,7 +2,7 @@
 
 <img src="assets/banner.zh-CN.svg" alt="PatchCountScout · 实际 Git unified patch 路径与 hunk 行数预检" width="100%">
 
-**实际 Git unified patch 路径与 hunk 行数预检**
+**即使每个分块的行数都对，也能识别补丁的目标路径错配。**
 
 <img src="assets/badges.zh-CN.svg" alt="Python 3.11+，零运行依赖，版本 0.1.0，Ruff 0.17.8，0BSD" height="22">
 
@@ -11,6 +11,34 @@
 [快速开始](#快速开始) · [集成示例](#集成示例) · [输入与输出](#输入与输出) · [命令行参考](#命令行参考) · [开发验证](#开发验证)
 
 </div>
+
+**一分钟试跑** · Python 3.11+ · 在仓库根目录运行 · 只需标准库
+
+[样例补丁](examples/mismatch.patch) 声明目标为 `b/site.txt`，第 3 行却改为 `b/other.txt`。送审前即可发现问题，整个过程不会应用补丁。
+
+```bash
+python patchcountscout.py examples/mismatch.json --json
+```
+
+[输入](examples/mismatch.json) → [完整报告](examples/mismatch.report.json)，`REVIEW`，退出码 `1`。
+
+输入
+
+```json
+{"patch":"mismatch.patch"}
+```
+
+报告中的 `summary`
+
+```json
+{"files":1,"hunks":1,"violations":1}
+```
+
+## 如何定位文件头问题
+
+每个 `diff --git` 块应依次包含一个 `---`、一个 `+++` 文件头，以及至少一个文本分块。文件头应分别与对应侧的声明一致。新建或删除时允许其中一侧为 `/dev/null`。`details.violations` 会给出路径错配的 `expected`、`actual` 及从 1 开始的行号 `line`。
+
+块内形似文件头的增删行仍计为正文。建议用 `git diff --no-renames` 导出。带引号路径、二进制变更和纯元数据变更需另行复核。工具无法判断目标工作区当前是否仍匹配补丁上下文。
 
 ## 为什么用 PatchCountScout
 

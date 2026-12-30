@@ -1,0 +1,6 @@
+diff --git a/site.txt b/site.txt
+--- a/site.txt
++++ b/other.txt
+@@ -1 +1 @@
+-source
++target
