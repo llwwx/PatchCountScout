@@ -36,7 +36,9 @@ python patchcountscout.py examples/mismatch.json --json
 
 ## 如何定位文件头问题
 
-每个 `diff --git` 块应依次包含一个 `---`、一个 `+++` 文件头，以及至少一个文本分块。文件头应分别与对应侧的声明一致。新建或删除时允许其中一侧为 `/dev/null`。`details.violations` 会给出路径错配的 `expected`、`actual` 及从 1 开始的行号 `line`。
+每个 `diff --git` 块应依次包含一个 `---`、一个 `+++` 文件头，以及至少一个非空文本分块。路径错配时，`details.violations` 会给出 `expected`、`actual` 及从 1 开始的行号 `line`。
+
+新建文件用 `--- /dev/null`，每个分块声明和实际使用的旧行数都应为零。删除文件用 `+++ /dev/null`，新行数则应为零。上下文行在两侧都计数。因此，即使 `@@ -1 +1 @@` 的替换行数相符，也不能用于新建或删除文件。`null_side_content` 标明出错的分块及对应侧。若写有 `new file mode` 或 `deleted file mode`，它必须出现在两个文件头之前，且与 `/dev/null` 所在侧一致。普通修改中的纯插入或纯删除仍可使用正常路径。
 
 块内形似文件头的增删行仍计为正文。建议用 `git diff --no-renames` 导出。带引号路径、二进制变更和纯元数据变更需另行复核。工具无法判断目标工作区当前是否仍匹配补丁上下文。
 

@@ -36,7 +36,9 @@ Reported `summary`
 
 ## Reading a file-level finding
 
-For each `diff --git` block, the checker expects one `---` marker followed by one `+++` marker and at least one text hunk. Each marker must match its declared side. A single `/dev/null` is valid for a creation or deletion. The mismatch includes `expected`, `actual` and a one-based `line` in `details.violations`.
+Each `diff --git` block needs one `---` marker followed by one `+++` marker and at least one nonempty text hunk. A path mismatch in `details.violations` includes `expected`, `actual` and a one-based `line`.
+
+For a creation, `--- /dev/null` means every hunk must declare and consume zero old lines. For a deletion, `+++ /dev/null` requires zero new lines. Context counts on both sides. Even a balanced `@@ -1 +1 @@` replacement is invalid in either case. `null_side_content` identifies the hunk and side. If present, `new file mode` or `deleted file mode` must precede the markers and agree with the null side. An ordinary edit can still insert or remove lines without using `/dev/null`.
 
 Header-like additions and deletions inside a hunk still count as content. Export with `git diff --no-renames`. Quoted paths, binary changes and metadata-only files need separate review. This check cannot tell whether a target checkout still matches the context.
 

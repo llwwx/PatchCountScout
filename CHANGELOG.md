@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Check creation and deletion markers against file modes and every hunk, including context lines.
 - Match file headers to each diff and flag missing text hunks.
 - Reject JSON numeric overflow and excessive nesting with exit code 2.
 

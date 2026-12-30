@@ -58,15 +58,16 @@ PROJECT = "PatchCountScout"
 TAGLINE = "Detect malformed unified hunks and risky patch paths before applying."
 
 
-def _header_issues(start, expected, headers, hunk_count):
-    """Bind file markers to the active diff, keeping hunk text out of the check."""
-    if not hunk_count:
+def _file_issues(start, expected, headers, mode, hunks):
+    """Check one file without interpreting hunk content as metadata."""
+    if not hunks:
         yield {"line": start, "reason": "file_without_hunks"}
     if [prefix for _, prefix, _ in headers] != ["---", "+++"]:
         yield {"line": start, "reason": "file_header_order"}
         return
     if all(path == "/dev/null" for _, _, path in headers):
         yield {"line": start, "reason": "two_null_paths"}
+        return
     if expected:
         for (line, _, path), target in zip(headers, expected, strict=True):
             if path not in (target, "/dev/null"):
@@ -76,6 +77,22 @@ def _header_issues(start, expected, headers, hunk_count):
                     "expected": target,
                     "actual": path,
                 }
+    # A creation has no old file. A deletion has no new file. A zero
+    # count alone is legal in ordinary insertions and deletions too.
+    if mode is not None:
+        line, _, path = headers[0 if mode == "new" else 1]
+        if path != "/dev/null":
+            yield {
+                "line": line,
+                "reason": "file_mode_mismatch",
+                "expected": "/dev/null",
+                "actual": path,
+            }
+    for side, (_, _, path) in zip(("old", "new"), headers, strict=True):
+        if path == "/dev/null":
+            for hunk in hunks:
+                if hunk[f"{side}_expected"] or hunk[f"{side}_seen"]:
+                    yield {"line": hunk["line"], "reason": "null_side_content", "side": side}
 
 
 def analyze(data, base_dir):
@@ -100,12 +117,13 @@ def analyze(data, base_dir):
     start = 0
     expected = []
     headers = []
+    mode = None
     baseline = 0
 
     def finish_file():
         close()
         if start:
-            issues.extend(_header_issues(start, expected, headers, len(hunks) - baseline))
+            issues.extend(_file_issues(start, expected, headers, mode, hunks[baseline:]))
 
     def safe(s):
         if s == "/dev/null":
@@ -124,6 +142,8 @@ def analyze(data, base_dir):
                 or current["new_seen"] != current["new_expected"]
             ):
                 issues.append({"line": current["line"], "reason": "hunk_count"})
+            elif not current["old_seen"] and not current["new_seen"]:
+                issues.append({"line": current["line"], "reason": "empty_hunk"})
             hunks.append(current)
             current = None
 
@@ -133,7 +153,7 @@ def analyze(data, base_dir):
             if line.startswith("diff --git "):
                 finish_file()
                 files += 1
-                start, baseline, headers = i, len(hunks), []
+                start, baseline, headers, mode = i, len(hunks), [], None
                 parts = line.split()
                 expected = parts[2:] if len(parts) == 4 else []
                 if (
@@ -168,6 +188,12 @@ def analyze(data, base_dir):
                     current["new_seen"] += 1
                 else:
                     issues.append({"line": i, "reason": "invalid_hunk_line"})
+            elif line.startswith(("new file mode", "deleted file mode")):
+                marker = re.fullmatch(r"(new|deleted) file mode [0-7]{6}", line)
+                if not start or not marker or mode is not None or headers:
+                    issues.append({"line": i, "reason": "invalid_file_mode"})
+                else:
+                    mode = marker[1]
             elif line.startswith(("--- ", "+++ ")):
                 if not start:
                     issues.append({"line": i, "reason": "orphan_file_header"})
